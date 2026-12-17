@@ -23,6 +23,8 @@ export interface TrackerSnapshot {
 
 type Clock = () => number
 
+const BLOCK_RELEASE_MS = 80
+
 export class NoteTracker {
   private held = new Map<number, Set<Source>>()
   private onTime = new Map<number, number>()
@@ -31,6 +33,8 @@ export class NoteTracker {
   private lingering = new Map<number, number>()
   private pedal = false
   private timer: ReturnType<typeof setTimeout> | null = null
+  /** zuletzt losgelassene Töne, um Blockakkorde von Arpeggios zu unterscheiden */
+  private recentOffs: { note: number; t: number }[] = []
 
   constructor(
     private opts: TrackerOptions,
@@ -55,6 +59,8 @@ export class NoteTracker {
     set.add(source)
     this.sustained.delete(note)
     this.lingering.delete(note)
+    // ein neuer Blockgriff beendet jedes Arpeggio
+    if (new Set([...this.held.keys()].map((n) => n % 12)).size >= 3) this.lingering.clear()
     this.emit()
   }
 
@@ -67,11 +73,17 @@ export class NoteTracker {
     const pressed = this.onTime.get(note) ?? this.now()
     this.onTime.delete(note)
     if (this.latched.has(note)) return this.emit()
+    const t = this.now()
+    // Mehrere Tasten fast gleichzeitig los = Blockakkord, dann klingt nichts nach
+    this.recentOffs = this.recentOffs.filter((o) => t - o.t < BLOCK_RELEASE_MS)
+    this.recentOffs.push({ note, t })
+    const block = this.recentOffs.length >= 2
     if (this.pedal && this.opts.usePedal) {
       this.sustained.add(note)
-    } else if (this.opts.arpeggioMs > 0 && this.now() - pressed < this.opts.arpeggioMs) {
-      this.lingering.set(note, this.now() + this.opts.arpeggioMs)
+    } else if (this.opts.arpeggioMs > 0 && t - pressed < this.opts.arpeggioMs && !block) {
+      this.lingering.set(note, t + this.opts.arpeggioMs)
     }
+    if (block) for (const o of this.recentOffs) this.lingering.delete(o.note)
     this.emit()
   }
 

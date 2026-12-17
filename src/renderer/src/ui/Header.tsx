@@ -58,7 +58,7 @@ export function Header({ onSettings }: { onSettings: () => void }) {
   return (
     <header className="header">
       <span className="pill wordmark">chordwatcher</span>
-      <span className="icon-btn" aria-hidden="true" style={{ cursor: 'default' }}>
+      <span className="icon-btn regmark" aria-hidden="true" style={{ cursor: 'default' }}>
         <svg viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="6" />
           <path d="M12 1v22M1 12h22" />
@@ -70,7 +70,11 @@ export function Header({ onSettings }: { onSettings: () => void }) {
         <button type="button" className="pill" onClick={() => toggle('midi')} aria-expanded={open === 'midi'}>
           <span className={`dot ${s.midiInputs.length ? '' : 'off'} ${pulse ? 'pulse' : ''}`} />
           {midiLabel}
-          {s.midiInputs.length > 0 && <span style={{ opacity: 0.8 }}>· {channelLabel}</span>}
+          {s.midiInputs.length > 0 && (
+            <span className="chan" style={{ opacity: 0.8 }}>
+              · {channelLabel}
+            </span>
+          )}
         </button>
         {open === 'midi' && (
           <Popover onClose={close} width={340}>

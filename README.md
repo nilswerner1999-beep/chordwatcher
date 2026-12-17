@@ -2,7 +2,11 @@
 
 Stille Echtzeit-Akkordanalyse für MIDI-Keyboards. Du spielst, ChordWatcher zeigt: welcher Akkord, welche Stufe in der Tonart, welche Funktion und was als Nächstes passt. Kein Ton, nur Anzeige. Im Riso-Look der Vorlage „Misprint“.
 
-![ChordWatcher](docs/screenshot.png)
+![ChordWatcher im Papier-Look](docs/screenshot.png)
+
+| Nachtschicht | Mini-Fenster über der DAW |
+| --- | --- |
+| ![Nachtschicht](docs/nachtschicht.png) | ![Mini-Fenster](docs/mini.png) |
 
 ## Herunterladen (Windows)
 
@@ -48,7 +52,7 @@ Ohne Installation im Browser (Chrome, Edge, Firefox): [Webversion](https://nilsw
 
 ```bash
 npm install
-npm test           # Theorie-Engine, ca. 1.800 Fälle
+npm test           # Theorie-Engine und Eingabe, ca. 1.840 Fälle
 npm run dev        # Desktop-App mit Hot Reload
 npm run build:web  # Webversion nach dist-web/
 npm run dist:win   # Windows-Installer nach dist/ (auf Windows)

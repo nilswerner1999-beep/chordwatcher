@@ -32,10 +32,11 @@ export function History() {
   }, [history.length])
 
   const pattern = useMemo(() => patternOf(history, key), [history, key])
+  const describePattern = (seq: string[], name: string) => (seq.join('–') === name ? `${name} erkannt` : `${seq.join('–')} erkannt: ${name}`)
   const patternText = pattern.complete
-    ? `${pattern.complete.seq.join('–')} erkannt: ${pattern.complete.name}`
+    ? describePattern(pattern.complete.seq, pattern.complete.name)
     : pattern.partial
-      ? `${pattern.partial.seq.join('–')} erkannt: ${pattern.partial.name}`
+      ? describePattern(pattern.partial.seq, pattern.partial.name)
       : null
 
   const copyChords = async () => {
