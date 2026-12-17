@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ALL_KEYS, keyName, midiName, pcName, sameKey } from '@/engine'
 import { onMiniChanged, toggleMini } from '@/platform'
-import { effectiveKey, retryMidi, useStore } from '@/state/store'
+import { effectiveKey, releaseAll, retryMidi, useStore } from '@/state/store'
 import { Popover } from './Popover'
 
 type Open = null | 'midi' | 'key' | 'split'
@@ -16,7 +16,8 @@ export function Header({ onSettings }: { onSettings: () => void }) {
       midiOutputs: st.midiOutputs,
       midiPulse: st.midiPulse,
       autoConfidence: st.autoConfidence,
-      miniOpen: st.miniOpen
+      miniOpen: st.miniOpen,
+      midiLog: st.midiLog
     }))
   )
   const key = useStore((st) => effectiveKey(st))
@@ -39,6 +40,9 @@ export function Header({ onSettings }: { onSettings: () => void }) {
   const close = () => setOpen(null)
 
   const input = s.midiInputs.find((i) => i.id === settings.midiInput)
+  const keyboards = s.midiInputs.filter((i) => !i.control)
+  const listening =
+    settings.midiInput === 'auto' ? keyboards : settings.midiInput === 'all' ? s.midiInputs : s.midiInputs.filter((i) => i.id === settings.midiInput)
   const midiLabel =
     s.midiStatus === 'unsupported'
       ? 'kein web midi'
@@ -48,10 +52,12 @@ export function Header({ onSettings }: { onSettings: () => void }) {
           ? 'midi nicht bereit'
         : s.midiInputs.length === 0
           ? 'kein midi-gerät'
-          : settings.midiInput === 'all'
-            ? s.midiInputs.length === 1
-              ? s.midiInputs[0].name
-              : `${s.midiInputs.length} midi-geräte`
+          : settings.midiInput === 'auto' || settings.midiInput === 'all'
+            ? listening.length === 1
+              ? listening[0].name
+              : listening.length === 0
+                ? 'nur steuer-ports'
+                : `${listening.length} midi-geräte`
             : (input?.name ?? 'gerät fehlt')
   const channelLabel = settings.midiChannel === 0 ? 'kanal alle' : `kanal ${settings.midiChannel}`
 
@@ -92,14 +98,26 @@ export function Header({ onSettings }: { onSettings: () => void }) {
             <label className="field">
               eingang
               <select className="select" value={settings.midiInput} onChange={(e) => setSettings({ midiInput: e.target.value })}>
-                <option value="all">alle geräte</option>
+                <option value="auto">automatisch (keyboards, ohne daw-ports)</option>
+                <option value="all">alle ports</option>
                 {s.midiInputs.map((i) => (
                   <option key={i.id} value={i.id}>
                     {i.name}
+                    {i.control ? ' (steuer-port)' : ''}
                   </option>
                 ))}
               </select>
             </label>
+            {s.midiInputs.length > 0 && (
+              <div className="port-list">
+                {s.midiInputs.map((i) => (
+                  <span key={i.id} className={listening.some((l) => l.id === i.id) ? '' : 'off'}>
+                    {listening.some((l) => l.id === i.id) ? '● hört mit: ' : '○ ignoriert: '}
+                    {i.name}
+                  </span>
+                ))}
+              </div>
+            )}
             <label className="field">
               kanal
               <select className="select" value={settings.midiChannel} onChange={(e) => setSettings({ midiChannel: Number(e.target.value) })}>
@@ -123,6 +141,23 @@ export function Header({ onSettings }: { onSettings: () => void }) {
               </select>
             </label>
             <p>Für die DAW brauchst du einen virtuellen Port, unter Windows z. B. loopMIDI. ChordWatcher selbst bleibt stumm.</p>
+            <label className="switch">
+              <input type="checkbox" checked={settings.pianoRange} onChange={(e) => setSettings({ pianoRange: e.target.checked })} />
+              nur klavierumfang (A0 bis C8)
+            </label>
+            <h3>letzte signale</h3>
+            <div className="midi-log">
+              {s.midiLog.length === 0 && <span>noch nichts empfangen</span>}
+              {[...s.midiLog].reverse().map((l, i) => (
+                <span key={l.t + ':' + i} className={l.ignored ? 'ign' : ''} title={l.ignored ? `ignoriert: ${l.ignored}` : undefined}>
+                  {l.port}: {l.text}
+                  {l.ignored ? ` (${l.ignored})` : ''}
+                </span>
+              ))}
+            </div>
+            <button type="button" className="btn" style={{ alignSelf: 'flex-start' }} onClick={releaseAll}>
+              hängende töne lösen
+            </button>
           </Popover>
         )}
       </span>

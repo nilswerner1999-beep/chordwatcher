@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { canonicalTones, chordName, chordScale, type Role, spellPc, suggestionChords, TYPE_BY_ID, voiceLead } from '@/engine'
-import { KEY_OFFSETS } from '@/input/pcKeyboard'
+import { chordName, chordScale, MAJOR_SCALE, MINOR_SCALE, pc, placeAdded, type Role, spellPc } from '@/engine'
+import { previewFor } from '@/preview'
 import { effectiveKey, tracker, useStore } from '@/state/store'
 
+/** ab dieser Sicherheit der Tonart-Erkennung werden ihre Töne getönt */
+const KEY_TINT_MIN = 0.4
+
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11]
-const isWhite = (n: number) => WHITE_PCS.includes(((n % 12) + 12) % 12)
+const isWhite = (n: number) => WHITE_PCS.includes(pc(n))
 
 interface KeyInfo {
   note: number
@@ -36,12 +39,16 @@ export function Keyboard() {
       sustained: st.sustained,
       stage: st.stage,
       groups: st.groups,
+      extensions: st.extensions,
       hoverId: st.hoverId,
-      pinId: st.pinId,
-      keyLabels: st.keyLabels
+      pinId: st.pinId
     }))
   )
   const key = useStore((st) => effectiveKey(st))
+  // Tonart erst tönen, wenn sie halbwegs sicher ist (oder von Hand gesetzt)
+  const keySure = useStore((st) => st.settings.keyMode === 'manual' || st.autoConfidence >= KEY_TINT_MIN)
+  const setHover = useStore((st) => st.setHover)
+  const togglePin = useStore((st) => st.togglePin)
   const { settings, stage } = s
   const spelling = settings.spelling
   const start = settings.rangeStart
@@ -53,55 +60,75 @@ export function Keyboard() {
     const map = new Map<number, { role: Role; label: string }>()
     if (stage.view.kind !== 'chord') return map
     for (const n of stage.notes) {
-      const t = stage.view.tones.find((x) => x.pc === ((n % 12) + 12) % 12)
+      const t = stage.view.tones.find((x) => x.pc === pc(n))
       if (t) map.set(n, { role: t.role, label: t.label })
     }
     return map
   }, [stage])
 
-  // Geister-Töne für den gezeigten Vorschlag
-  const focusId = s.hoverId ?? s.pinId
-  const ghost = useMemo(() => {
-    if (!focusId || !key) return null
-    const sug = s.groups.flatMap((g) => g.items).find((i) => i.id === focusId)
-    if (!sug) return null
-    const target = suggestionChords(sug)[0]
-    const vl = voiceLead(stage.notes, canonicalTones(target.root, TYPE_BY_ID[target.typeId]))
-    const name = chordName(target.root, target.typeId, spelling, key)
-    return { vl, name }
-  }, [focusId, s.groups, stage.notes, key, spelling])
+  // Vorschau: Vorschlag oder Erweiterung unter der Maus oder angeheftet
+  const preview = useMemo(
+    () => previewFor(s.hoverId ?? s.pinId, s.groups, s.extensions, stage.notes, spelling, key),
+    [s.hoverId, s.pinId, s.groups, s.extensions, stage.notes, spelling, key]
+  )
+  const added = useMemo(() => new Set(preview?.added ?? []), [preview])
+  const kept = useMemo(() => new Set(preview?.kind === 'suggestion' ? preview.kept : []), [preview])
+  const fromOf = useMemo(() => new Map((preview?.moves ?? []).map((m) => [m.to, m.from])), [preview])
+  const leaving = useMemo(() => {
+    if (!preview || preview.kind !== 'suggestion') return new Set<number>()
+    return new Set(stage.notes.filter((n) => !preview.notes.includes(n)))
+  }, [preview, stage.notes])
+
+  // Tonart: Töne der Skala leicht hervorheben
+  const keyPcs = useMemo(() => {
+    if (!settings.showKeyScale || !key || !keySure) return null
+    const scale = key.mode === 'major' ? MAJOR_SCALE : MINOR_SCALE
+    return new Set(scale.map((iv) => pc(key.tonic + iv)))
+  }, [settings.showKeyScale, key, keySure])
 
   const scalePcs = useMemo(() => {
     if (!settings.showScale || !stage.view.chord) return null
     return new Set(chordScale(stage.view.chord.root, stage.view.chord.type, key, stage.view.numeral ?? undefined).pcs)
   }, [settings.showScale, stage.view, key])
 
+  // Erweiterungs-Marken (+9, +11 …) an der Stelle, wo der Ton gut liegt
+  const extMarks = useMemo(() => {
+    const m = new Map<number, { id: string; label: string; name: string }[]>()
+    if (!settings.showExtensions || preview || !stage.notes.length) return m
+    for (const e of s.extensions) {
+      const note = placeAdded(stage.notes, e.add)
+      const list = m.get(note) ?? []
+      list.push({ id: e.id, label: `+${e.label}`, name: chordName(e.root, e.typeId, spelling, key) })
+      m.set(note, list)
+    }
+    return m
+  }, [settings.showExtensions, preview, stage.notes, s.extensions, spelling, key])
+
   const pressed = useMemo(() => new Set([...s.held, ...s.sustained]), [s.held, s.sustained])
   const melody = useMemo(() => new Set(stage.melody), [stage.melody])
-  const ghostTo = useMemo(() => {
-    const m = new Map<number, number | null>()
-    if (!ghost) return m
-    for (const mv of ghost.vl.moves) if (mv.to !== null && mv.from !== mv.to) m.set(mv.to, mv.from)
-    return m
-  }, [ghost])
-  const keep = useMemo(() => new Set(ghost?.vl.common ?? []), [ghost])
 
-  const nm = (n: number) => spellPc(((n % 12) + 12) % 12, spelling, key)
+  const nm = (n: number) => spellPc(pc(n), spelling, key)
 
-  // Kopfzeile: Stimmführung in Worten
+  // Kopfzeile in Worten
   const lead = useMemo(() => {
-    if (!ghost) return null
-    const stays = ghost.vl.common.map(nm)
-    const moves = ghost.vl.moves.filter((m) => m.from !== null && m.to !== null && m.from !== m.to)
-    const adds = ghost.vl.moves.filter((m) => m.from === null && m.to !== null)
-    const parts: string[] = []
-    if (stays.length) parts.push(`${stays.join(' und ')} ${stays.length > 1 ? 'bleiben' : 'bleibt'} liegen`)
-    for (const m of moves) parts.push(`${nm(m.from!)} geht zu ${nm(m.to!)}`)
-    for (const m of adds) parts.push(`${nm(m.to!)} kommt dazu`)
-    if (!stage.notes.length) return `${ghost.name}: ${ghost.vl.notes.map(nm).join(' ')}`
-    const coach = settings.voicingCoach ? ` (${ghost.vl.distance} ${ghost.vl.distance === 1 ? 'halbton' : 'halbtöne'} bewegung)` : ''
-    return `Stimmführung zu ${ghost.name}: ${parts.join(', ')}${coach}`
-  }, [ghost, stage.notes, settings.voicingCoach, spelling, key])
+    if (preview?.kind === 'extension') {
+      return `${preview.name}: ${preview.added.map(nm).join(' ')} dazu (${preview.tag.slice(1)})${preview.hint ? ', ' + preview.hint : ''}`
+    }
+    if (preview) {
+      if (!stage.notes.length) return `${preview.firstName}: ${preview.notes.map(nm).join(' ')}`
+      const stays = preview.kept.map(nm)
+      const parts: string[] = []
+      if (stays.length) parts.push(`${stays.join(' und ')} ${stays.length > 1 ? 'bleiben' : 'bleibt'} liegen`)
+      for (const m of preview.moves) parts.push(`${nm(m.from)} geht zu ${nm(m.to)}`)
+      for (const n of preview.added.filter((x) => ![...fromOf.keys()].includes(x))) parts.push(`${nm(n)} kommt dazu`)
+      const coach = settings.voicingCoach ? ` (${preview.distance} ${preview.distance === 1 ? 'halbton' : 'halbtöne'})` : ''
+      return `So greifst du ${preview.firstName}: ${parts.join(', ')}${coach}`
+    }
+    if (extMarks.size && s.extensions.length) {
+      return 'Mehr Farbe: ' + s.extensions.map((e) => `+${e.label} → ${chordName(e.root, e.typeId, spelling, key)}`).join(' · ')
+    }
+    return stage.view.kind === 'chord' ? 'Maus über einen Vorschlag zeigt, wie er gegriffen wird' : ''
+  }, [preview, stage.notes, stage.view.kind, settings.voicingCoach, spelling, key, extMarks, s.extensions, fromOf])
 
   // Maus: spielen, ziehen, ⇧ hält fest
   const mouseNote = useRef<number | null>(null)
@@ -119,6 +146,7 @@ export function Keyboard() {
   }, [])
 
   const down = (note: number, e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('.ext-mark')) return
     e.preventDefault()
     if (e.shiftKey) {
       tracker.toggleLatch(note)
@@ -145,9 +173,12 @@ export function Keyboard() {
     if (r) cls.push('r-' + r.role)
     if (pressed.has(k.note)) cls.push('pressed')
     if (melody.has(k.note)) cls.push('melody')
-    const from = ghostTo.get(k.note)
-    const isGhost = ghostTo.has(k.note) && !pressed.has(k.note)
-    const showName = k.white || r || isGhost
+    if (keyPcs?.has(pc(k.note))) cls.push('in-key')
+    if (key && pc(k.note) === key.tonic && keyPcs) cls.push('tonic')
+    if (leaving.has(k.note)) cls.push('leaving')
+    const isGhost = added.has(k.note) && !pressed.has(k.note)
+    const from = fromOf.get(k.note)
+    const marks = extMarks.get(k.note)
     const bw = (100 / whites) * 0.58
     const style = k.white ? undefined : { left: `calc(${pct(k.pos)} - ${bw / 2}%)`, width: `${bw}%` }
     return (
@@ -160,39 +191,46 @@ export function Keyboard() {
         onPointerEnter={(e) => enter(k.note, e)}
         title={nm(k.note) + (Math.floor(k.note / 12) - 1)}
       >
-        {scalePcs?.has(k.note % 12) && <i className="scale-dot" />}
+        {scalePcs?.has(pc(k.note)) && <i className="scale-dot" />}
         {isGhost && (
-          <div className="ghost">
-            <b>{nm(k.note)}</b>
-            {settings.voicingCoach && from !== null && from !== undefined && <small>aus {nm(from)}</small>}
+          <div className={`ghost ${preview?.kind === 'extension' ? 'ext' : ''}`}>
+            <b>{preview?.kind === 'extension' ? preview.tag : nm(k.note)}</b>
+            {preview?.kind === 'extension' && <small>{nm(k.note)}</small>}
+            {preview?.kind === 'suggestion' && settings.voicingCoach && from !== undefined && <small>aus {nm(from)}</small>}
           </div>
         )}
-        {keep.has(k.note) && <span className="keep">bleibt</span>}
+        {marks && (
+          <span className="ext-stack">
+            {marks.map((mk) => (
+              <button
+                type="button"
+                key={mk.id}
+                className="ext-mark"
+                title={`${mk.name}: ${nm(k.note)} dazu`}
+                onPointerEnter={() => setHover(mk.id)}
+                onPointerLeave={() => setHover(null)}
+                onClick={() => togglePin(mk.id)}
+              >
+                {mk.label}
+              </button>
+            ))}
+          </span>
+        )}
+        {kept.has(k.note) && <span className="keep">bleibt</span>}
         {r && <span className="iv-badge">{r.label}</span>}
-        {showName && k.white && <span className="key-name">{nm(k.note) + (Math.floor(k.note / 12) - 1)}</span>}
+        {k.white && <span className="key-name">{nm(k.note) + (Math.floor(k.note / 12) - 1)}</span>}
         {!k.white && r && <span className="key-name">{nm(k.note)}</span>}
       </div>
     )
   }
 
-  const pcLabels = useMemo(() => {
-    if (!settings.showKeyLabels) return []
-    return Object.entries(KEY_OFFSETS)
-      .map(([code, off]) => ({ code, note: settings.pcOctave + off }))
-      .filter((x) => x.note >= start && x.note <= end)
-      .map((x) => {
-        const k = keys.find((kk) => kk.note === x.note)!
-        return { ...x, white: k.white, left: k.white ? (k.pos + 0.5) / whites : k.pos / whites }
-      })
-  }, [settings.showKeyLabels, settings.pcOctave, start, end, keys, whites])
-
   return (
     <section className="keys-wrap" aria-label="Tastatur">
       <div className="keys-head">
-        <span className="lead">{lead ?? (stage.view.kind === 'chord' ? 'Maus über einen Vorschlag zeigt die Stimmführung' : '')}</span>
+        <span className="lead">{lead}</span>
         <span className="quiet">
-          {spellPc(start % 12, spelling, key)}
-          {Math.floor(start / 12) - 1} bis {spellPc(end % 12, spelling, key)}
+          {spellPc(pc(start), spelling, key)}
+          {Math.floor(start / 12) - 1} bis {spellPc(pc(end), spelling, key)}
           {Math.floor(end / 12) - 1}
         </span>
       </div>
@@ -215,15 +253,6 @@ export function Keyboard() {
           </span>
         )}
       </div>
-      {pcLabels.length > 0 && (
-        <div className="pc-row" aria-hidden="true">
-          {pcLabels.map((l) => (
-            <span key={l.code} className={l.white ? '' : 'b'} style={{ left: `${l.left * 100}%` }}>
-              {s.keyLabels[l.code] ?? ''}
-            </span>
-          ))}
-        </div>
-      )}
       <div className="legend" aria-hidden="true">
         <span>
           <i style={{ background: 'var(--pat-root)' }} />
@@ -245,6 +274,12 @@ export function Keyboard() {
           <i style={{ background: 'var(--pat-tension)' }} />
           tension 9, 11, 13
         </span>
+        {keyPcs && key && (
+          <span>
+            <i className="inkey" />
+            in {spellPc(key.tonic, spelling, key)} {key.mode === 'major' ? 'Major' : 'Minor'}
+          </span>
+        )}
         <span>
           <i className="ghosty" />
           vorschlag, noch nicht im register

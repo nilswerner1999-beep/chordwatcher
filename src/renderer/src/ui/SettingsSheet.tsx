@@ -20,7 +20,11 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const sw = (label: string, k: 'usePedal' | 'showScale' | 'showKeyLabels' | 'voicingCoach', hint?: string) => (
+  const sw = (
+    label: string,
+    k: 'usePedal' | 'showScale' | 'showKeyScale' | 'showExtensions' | 'voicingCoach' | 'pianoRange',
+    hint?: string
+  ) => (
     <div className="set">
       <label className="switch">
         <input type="checkbox" checked={settings[k]} onChange={(e) => setSettings({ [k]: e.target.checked })} />
@@ -77,7 +81,8 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
               onChange={(e) => setSettings({ rangeStart: Number(e.target.value) })}
             />
           </div>
-          {sw('pc-tasten unter der tastatur zeigen', 'showKeyLabels')}
+          {sw('töne der tonart hervorheben', 'showKeyScale', 'Tasten der erkannten Tonart leicht getönt, die Tonika etwas kräftiger.')}
+          {sw('erweiterungen markieren', 'showExtensions', 'Zeigt auf der Tastatur, welcher Ton z. B. Em7 zu Em9 oder Em11 macht.')}
           {sw('skala zum akkord zeigen', 'showScale', 'Punkte auf allen Tasten der passenden Skala, z. B. D Dorian zu Dm7.')}
           {sw('voicing-coach', 'voicingCoach', 'Zeigt, woher jeder Ton kommt, und die Bewegung in Halbtönen.')}
 
@@ -93,11 +98,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             <small>Kurz angespielte Töne klingen so lange nach, damit gebrochene Akkorde erkannt werden.</small>
           </div>
           {sw('pedal (cc64) beachten', 'usePedal', 'Gehaltene Töne zählen mit, solange du weniger als drei Tasten drückst.')}
-          <div className="set">
-            pc-tastatur: taste A ist {midiName(settings.pcOctave)}
-            <input className="range" type="range" min={36} max={84} step={12} value={settings.pcOctave} onChange={(e) => setSettings({ pcOctave: Number(e.target.value) })} />
-            <small>Oktave wechseln auch mit Y und X.</small>
-          </div>
+          {sw('nur klavierumfang (A0 bis C8)', 'pianoRange', 'Verwirft Steuer-Noten mancher Controller, z. B. ein hängendes C0.')}
 
           <h4>vorschläge</h4>
           <div className="set" style={{ gridColumn: '1 / -1' }}>

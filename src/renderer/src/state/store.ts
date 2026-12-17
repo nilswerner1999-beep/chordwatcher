@@ -7,6 +7,8 @@ import {
   describe,
   EMPTY_VIEW,
   estimateKey,
+  type Extension,
+  extensions as findExtensions,
   type Key,
   type KeyEstimate,
   pc,
@@ -17,9 +19,8 @@ import {
   TYPE_BY_ID,
   voiceLead
 } from '@/engine'
-import { MidiManager, type MidiPort, type MidiStatus } from '@/input/midi'
+import { type MidiLogEntry, MidiManager, type MidiPort, type MidiStatus } from '@/input/midi'
 import { NoteTracker, type TrackerSnapshot } from '@/input/noteTracker'
-import { keyLabels } from '@/input/pcKeyboard'
 import { clamp, loadSettings, saveSettings, type Settings } from './settings'
 
 export interface HistoryEntry {
@@ -60,11 +61,13 @@ interface State {
   autoConfidence: number
   history: HistoryEntry[]
   groups: SuggestionGroup[]
+  /** Erweiterungen des aktuellen Akkords (Em7 → Em9 …) */
+  extensions: Extension[]
+  midiLog: MidiLogEntry[]
   hoverId: string | null
   pinId: string | null
   miniOpen: boolean
   toast: Toast | null
-  keyLabels: Record<string, string>
   setSettings: (patch: Partial<Settings>) => void
   setHover: (id: string | null) => void
   togglePin: (id: string) => void
@@ -94,14 +97,15 @@ export const useStore = create<State>((set, get) => ({
   pinId: null,
   miniOpen: false,
   toast: null,
-  keyLabels: {},
+  extensions: [],
+  midiLog: [],
   setSettings: (patch) => {
     const settings = { ...get().settings, ...patch }
     saveSettings(settings)
     set({ settings })
     if ('usePedal' in patch || 'arpeggioMs' in patch) tracker.setOptions(trackerOptions(settings))
-    if ('midiInput' in patch || 'midiChannel' in patch || 'midiOutput' in patch) {
-      midi.configure(settings.midiInput, settings.midiChannel, settings.midiOutput)
+    if ('midiInput' in patch || 'midiChannel' in patch || 'midiOutput' in patch || 'pianoRange' in patch) {
+      midi.configure(midiConfig(settings))
     }
     if ('keyMode' in patch || 'manualKey' in patch || 'spelling' in patch || 'split' in patch || 'splitNote' in patch || 'suggestStyle' in patch) {
       recompute(true)
@@ -147,6 +151,9 @@ export const useStore = create<State>((set, get) => ({
 
 const trackerOptions = (s: Settings) => ({ usePedal: s.usePedal, arpeggioMs: s.arpeggioMs })
 
+const logBuffer: MidiLogEntry[] = []
+let logTimer: ReturnType<typeof setTimeout> | null = null
+
 export const tracker = new NoteTracker(trackerOptions(initialSettings), (snap) => onNotes(snap))
 
 export const midi = new MidiManager({
@@ -155,18 +162,34 @@ export const midi = new MidiManager({
   pedal: (down) => tracker.setPedal(down),
   allOff: () => tracker.releaseSource('midi'),
   ports: (midiInputs, midiOutputs) => useStore.setState({ midiInputs, midiOutputs }),
+  log: (entry) => {
+    logBuffer.push(entry)
+    if (logBuffer.length > 14) logBuffer.shift()
+    if (!logTimer) {
+      logTimer = setTimeout(() => {
+        logTimer = null
+        useStore.setState({ midiLog: [...logBuffer] })
+      }, 150)
+    }
+  },
   activity: () => {
     const t = performance.now()
     if (t - useStore.getState().midiPulse > 120) useStore.setState({ midiPulse: t })
   }
 })
 
+const midiConfig = (s: Settings) => ({ input: s.midiInput, channel: s.midiChannel, output: s.midiOutput, pianoRange: s.pianoRange })
+
 export async function startInput(): Promise<void> {
-  const s = useStore.getState().settings
-  midi.configure(s.midiInput, s.midiChannel, s.midiOutput)
+  midi.configure(midiConfig(useStore.getState().settings))
   const status = await midi.init()
   useStore.setState({ midiStatus: status })
-  useStore.setState({ keyLabels: await keyLabels() })
+}
+
+/** Alle gehaltenen, gehaltenen-per-Pedal und festgehaltenen Töne lösen */
+export function releaseAll(): void {
+  tracker.clearAll()
+  useStore.getState().showToast('Alle Töne gelöst')
 }
 
 /** MIDI erneut versuchen (z. B. nachdem ein Treiber nachgeladen wurde) */
@@ -347,10 +370,10 @@ function updateSuggestions(_force: boolean): void {
   const s = st.settings
   if (!key || !c) {
     if (st.groups.length && !c) return
-    useStore.setState({ groups: [] })
+    useStore.setState({ groups: [], extensions: [] })
     return
   }
-  const sig = `${key.tonic}${key.mode}:${c.root}:${c.type.id}:${s.spelling}:${s.suggestStyle}`
+  const sig = `${key.tonic}${key.mode}:${c.root}:${c.type.id}:${c.bass}:${c.pcs.join(',')}:${s.spelling}:${s.suggestStyle}`
   if (sig === suggestSig) return
   suggestSig = sig
   const sevenths = s.suggestStyle === 'auto' ? undefined : s.suggestStyle === 'sevenths'
@@ -362,9 +385,11 @@ function updateSuggestions(_force: boolean): void {
     nameOf: (root, typeId) => chordName(root, typeId, s.spelling, key),
     tonicName: spellPc(key.tonic, s.spelling, key)
   })
-  const ids = new Set(groups.flatMap((g) => g.items.map((i) => i.id)))
+  const extensions = findExtensions({ root: c.root, type: c.type, pcs: c.pcs, bass: c.bass }, key)
+  const ids = new Set([...groups.flatMap((g) => g.items.map((i) => i.id)), ...extensions.map((e) => e.id)])
   useStore.setState({
     groups,
+    extensions,
     pinId: st.pinId && ids.has(st.pinId) ? st.pinId : null,
     hoverId: st.hoverId && ids.has(st.hoverId) ? st.hoverId : null
   })

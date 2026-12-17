@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { chordScale, intervalLabel, keyName, midiName, type NamedTone, pc, spellPc } from '@/engine'
-import { effectiveKey, useStore } from '@/state/store'
+import { effectiveKey, releaseAll, useStore } from '@/state/store'
 import { ExtrudedChord } from './ExtrudedChord'
 
 const ROLE_TEXT: Record<string, string> = {
@@ -41,8 +41,8 @@ function Crops() {
 }
 
 export function Stage() {
-  const { stage, settings, pedal, sustained } = useStore(
-    useShallow((s) => ({ stage: s.stage, settings: s.settings, pedal: s.pedal, sustained: s.sustained }))
+  const { stage, settings, pedal, sustained, held } = useStore(
+    useShallow((s) => ({ stage: s.stage, settings: s.settings, pedal: s.pedal, sustained: s.sustained, held: s.held }))
   )
   const key = useStore((s) => effectiveKey(s))
   const { view, active, notes, melody } = stage
@@ -77,6 +77,11 @@ export function Stage() {
         <div className="stage-notes">
           {pedal && <span className="badge">pedal{sustained.length ? ` · ${sustained.length}` : ''}</span>}
           <span>{noteText}</span>
+          {(held.length > 0 || sustained.length > 0) && (
+            <button type="button" className="release-btn" onClick={releaseAll} title="Alle gehaltenen Töne lösen, z. B. wenn ein Ton hängt">
+              töne lösen
+            </button>
+          )}
         </div>
       </div>
 
@@ -85,8 +90,7 @@ export function Stage() {
           <ExtrudedChord rootName="spiel" suffix="" bassName={null} active={false} word label="spiel" />
           <div className="stage-side">
             <p className="empty-hint">
-              MIDI-Keyboard anstecken, auf der PC-Tastatur <span className="kbd">A</span> bis <span className="kbd">Ö</span> spielen oder
-              auf die Tasten klicken. <span className="kbd">⇧</span> + Klick hält einen Ton fest.
+              MIDI-Keyboard anstecken und losspielen oder auf die Tasten unten klicken. <span className="kbd">⇧</span> + Klick hält einen Ton fest.
             </p>
           </div>
         </div>

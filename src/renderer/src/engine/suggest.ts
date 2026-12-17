@@ -19,6 +19,8 @@ export interface Suggestion {
   /** weitere Akkorde einer Kette (ii–V: der V-Akkord) */
   chain: ChordRef[]
   numeral: string
+  /** kurzer Bezug für die Liste, z. B. 'V7 → Dm7', 'statt G7' */
+  tag: string
   hint: string
 }
 
@@ -162,16 +164,18 @@ export function suggest(ctx: SuggestContext): SuggestionGroup[] {
   const fill = (s: string, extra: Record<string, string> = {}) =>
     s.replace('{tonic}', tonicName).replace(/\{(\w+)\}/g, (_, k) => extra[k] ?? '')
 
-  const make = (group: GroupId, ref: ChordRef, hint: string, chain: ChordRef[] = []): Suggestion => {
+  const make = (group: GroupId, ref: ChordRef, hint: string, chain: ChordRef[] = [], tag?: string): Suggestion => {
     const n = analyzeNumeral(ref.root, ref.typeId, key)
     const chainNumerals = chain.map((c) => analyzeNumeral(c.root, c.typeId, key).numeral)
+    const numeral = [n.numeral, ...chainNumerals].join('–')
     return {
       id: `${group}:${ref.root}:${ref.typeId}:${chain.map((c) => c.root + c.typeId).join(',')}`,
       group,
       root: ref.root,
       typeId: ref.typeId,
       chain,
-      numeral: [n.numeral, ...chainNumerals].join('–'),
+      numeral,
+      tag: tag ?? numeral,
       hint
     }
   }
@@ -210,7 +214,8 @@ export function suggest(ctx: SuggestContext): SuggestionGroup[] {
   for (const target of dominantTargets) {
     const ref = { root: pc(target.root + 7), typeId: '7' }
     if (!take(ref)) continue
-    secondary.push(make('secondary', ref, `zielt auf ${nameOf(target.root, target.typeId)}`))
+    const tName = nameOf(target.root, target.typeId)
+    secondary.push(make('secondary', ref, `zielt auf ${tName}`, [], `V7 → ${tName}`))
     if (secondary.length === 2) break
   }
 
@@ -226,8 +231,8 @@ export function suggest(ctx: SuggestContext): SuggestionGroup[] {
     const ref = { root: pc(d.dom.root + 6), typeId: '7' }
     if (!take(ref)) continue
     const domName = nameOf(d.dom.root, '7')
-    const hint = d.target === key.tonic ? `statt ${domName}, rutscht nach ${tonicName}` : `statt ${domName}`
-    tritone.push(make('tritone', ref, hint))
+    const hint = d.target === key.tonic ? `statt ${domName}, rutscht nach ${tonicName}` : `statt ${domName}, bass fällt chromatisch`
+    tritone.push(make('tritone', ref, hint, [], `statt ${domName}`))
     if (tritone.length === 2) break
   }
 
@@ -240,7 +245,8 @@ export function suggest(ctx: SuggestContext): SuggestionGroup[] {
     const m7Diatonic = analyzeNumeral(iiRoot, 'm7', key).category === 'diatonic'
     const ii: ChordRef = { root: iiRoot, typeId: targetMinor && !m7Diatonic ? 'm7b5' : 'm7' }
     const v: ChordRef = { root: vRoot, typeId: '7' }
-    iiV.push(make('iiV', ii, `landet auf ${nameOf(current.root, current.typeId)}`, [v]))
+    const cName = nameOf(current.root, current.typeId)
+    iiV.push(make('iiV', ii, `landet auf ${cName}`, [v], `ii–V → ${cName}`))
   }
 
   // 5. Entlehnungen
@@ -260,11 +266,14 @@ export function suggest(ctx: SuggestContext): SuggestionGroup[] {
   const first = next[0]
   if (first && pc(first.root - current.root) === 2) {
     const ref = { root: pc(current.root + 1), typeId: 'dim7' }
-    if (take(ref)) passing.push(make('passing', ref, `zwischen ${nameOf(current.root, current.typeId)} und ${nameOf(first.root, first.typeId)}`))
+    if (take(ref))
+      passing.push(
+        make('passing', ref, `zwischen ${nameOf(current.root, current.typeId)} und ${nameOf(first.root, first.typeId)}`, [], `°7 → ${nameOf(first.root, first.typeId)}`)
+      )
   }
   if (passing.length === 0 && isMajorOrMinor(curType)) {
     const ref = { root: pc(current.root - 1), typeId: 'dim7' }
-    if (take(ref)) passing.push(make('passing', ref, `chromatisch zu ${nameOf(current.root, current.typeId)}`))
+    if (take(ref)) passing.push(make('passing', ref, `chromatisch zu ${nameOf(current.root, current.typeId)}`, [], `°7 → ${nameOf(current.root, current.typeId)}`))
   }
 
   const groups: SuggestionGroup[] = [

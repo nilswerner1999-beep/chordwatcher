@@ -1,9 +1,9 @@
 /**
- * Verfolgt gehaltene Töne aus allen Quellen (MIDI, PC-Tastatur, Maus),
+ * Verfolgt gehaltene Töne aus allen Quellen (MIDI, Maus),
  * dazu Pedal (CC64) und das Arpeggio-Fenster. Liefert die Töne, die gerade als Akkord zählen.
  */
 
-export type Source = 'midi' | 'pc' | 'mouse'
+export type Source = 'midi' | 'mouse'
 
 export interface TrackerOptions {
   usePedal: boolean

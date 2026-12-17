@@ -24,8 +24,10 @@ Ohne Installation im Browser (Chrome, Edge, Firefox): [Webversion](https://nilsw
 - **Akkorderkennung**: Dreiklänge, Septakkorde (maj7, m7, 7, m7b5, °7), sus, add9, 6, 9, 11, 13, alterierte Dominanten, Umkehrungen und Slash-Akkorde, dazu die zweite Deutung (Dm7 = F6/D)
 - **Tonart**: automatisch aus den letzten 8 Akkorden mit Sicherheit in %, oder fest aus 24 Tonarten
 - **Stufen und Funktion**: Imaj7, ii7, V7/ii, subV7, ♭VII7 … mit Tonika, Subdominante, Dominante oder tonartfremd
-- **Vorschläge**: naheliegende nächste Akkorde, Zwischendominanten, Tritonus-Ersatz, ii–V davor, geliehene Akkorde, verminderte Durchgänge
-- **Geister-Töne**: Maus über einen Vorschlag zeigt auf der Tastatur, welche Töne liegen bleiben und wohin die anderen wandern
+- **Was passt jetzt**: drei Karten für den nächsten Akkord, darunter „mehr Farbe“, „mit Spannung“ (Zwischendominanten, Tritonus-Ersatz, ii–V) und „andere Farbe“ (geliehen, Durchgänge)
+- **Mehr Farbe**: zeigt auf der Tastatur, welcher Ton z. B. Em7 zu Em9 oder Em11 macht; tonartfremde Erweiterungen sind markiert
+- **Griff-Karte**: Maus über einen Vorschlag zeigt den Griff mit Fingersatz, welche Töne liegen bleiben und wohin die anderen wandern
+- **Tonart auf der Tastatur**: sobald die Tonart sicher erkannt ist, sind ihre Töne leicht getönt
 - **Verlauf**: Akkorde, die du 300 ms hältst, landen als Druckbögen im Verlauf; Muster wie ii–V–I oder Turnaround werden erkannt
 - **Schreibweise**: # (Standard), ♭ oder nach Tonart
 
@@ -43,21 +45,21 @@ Ohne Installation im Browser (Chrome, Edge, Firefox): [Webversion](https://nilsw
 
 | Was | Wie |
 | --- | --- |
-| MIDI-Keyboard | einstecken, wird automatisch erkannt (auch im laufenden Betrieb) |
-| PC-Tastatur | weiße Tasten A S D F G H J K L Ö Ä, schwarze W E T Z U O P, Oktave Y / X |
+| MIDI-Keyboard | einstecken, wird automatisch erkannt (auch im laufenden Betrieb); DAW- und Steuer-Ports werden standardmäßig ignoriert |
 | Maus | Klick spielt, ⇧ + Klick hält einen Ton fest |
-| Vorschlag anheften | Klick auf die Zeile, Esc löst |
+| Vorschlag anheften | Klick auf Karte oder Zeile, Esc löst |
+| Hängender Ton | „töne lösen“ über dem Akkord; im MIDI-Menü zeigt „letzte Signale“, welcher Port was schickt |
 
 ## Entwickeln
 
 ```bash
 npm install
-npm test           # Theorie-Engine und Eingabe, ca. 1.840 Fälle
+npm test           # Theorie-Engine und Eingabe, ca. 1.850 Fälle
 npm run dev        # Desktop-App mit Hot Reload
 npm run build:web  # Webversion nach dist-web/
 npm run dist:win   # Windows-Installer nach dist/ (auf Windows)
 ```
 
-Aufbau: `src/renderer/src/engine` ist die Musiktheorie ohne Oberfläche, `src/renderer/src/input` die Eingabe (MIDI, Tastatur, Pedal, Haltefilter), `src/renderer/src/ui` die Oberfläche, `src/main` der Electron-Hauptprozess.
+Aufbau: `src/renderer/src/engine` ist die Musiktheorie ohne Oberfläche, `src/renderer/src/input` die Eingabe (MIDI, Maus, Pedal, Haltefilter), `src/renderer/src/ui` die Oberfläche, `src/main` der Electron-Hauptprozess.
 
 Lizenz: MIT. Design-Vorlage „Misprint“ von 8B (MIT), siehe [CREDITS.md](CREDITS.md).

@@ -8,6 +8,8 @@ export * from './suggest'
 export * from './voicing'
 export * from './scales'
 export * from './patterns'
+export * from './extend'
+export * from './fingering'
 
 import { type Chord, chordTones, detect, type Detection, INVERSION_TEXT, type ToneInfo } from './detect'
 import { type Key } from './key'

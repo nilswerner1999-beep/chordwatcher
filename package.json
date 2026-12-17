@@ -1,7 +1,7 @@
 {
   "name": "chordwatcher",
   "productName": "ChordWatcher",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Stille Echtzeit-Akkordanalyse für MIDI-Keyboards im Misprint-Look",
   "author": "Nils",
   "license": "MIT",

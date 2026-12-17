@@ -22,7 +22,7 @@ export function typeset(rootName: string, suffix: string, bassName: string | nul
     rest = rest.slice(1)
   }
   if (rest) parts.push({ text: rest, size: rest.length > 4 ? 0.46 : 0.58, rise: 0.41 })
-  if (bassName) parts.push({ text: '/' + bassName, size: 0.5, rise: 0 })
+  if (bassName) parts.push({ text: '/' + bassName, size: 0.44, rise: 0 })
   return parts
 }
 
@@ -95,6 +95,7 @@ export function ExtrudedChord({ rootName, suffix, bassName, active = true, animK
       className={`chord-svg ${active ? '' : 'inactive'} ${className}`}
       viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
       preserveAspectRatio="xMinYMid meet"
+      style={{ aspectRatio: `${box.w} / ${box.h}` }}
       role="img"
       aria-label={label ?? rootName + suffix + (bassName ? '/' + bassName : '')}
     >

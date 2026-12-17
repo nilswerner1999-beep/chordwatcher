@@ -48,10 +48,10 @@ describe('Eingabe: gehaltene Töne', () => {
   })
   it('mehrere Quellen: Ton bleibt, bis alle Quellen loslassen', () => {
     const { tr, snap } = setup(0)
-    tr.noteOn(60, 'midi'); tr.noteOn(60, 'pc')
+    tr.noteOn(60, 'midi'); tr.noteOn(60, 'mouse')
     tr.noteOff(60, 'midi')
     expect(snap().held).toEqual([60])
-    tr.noteOff(60, 'pc')
+    tr.noteOff(60, 'mouse')
     expect(snap().held).toEqual([])
   })
   it('festgehaltene Töne (⇧-Klick) bleiben stehen', () => {
