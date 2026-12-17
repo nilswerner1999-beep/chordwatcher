@@ -1,0 +1,27 @@
+name: Tests und Build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Abhängigkeiten installieren
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Typen prüfen
+        run: npm run typecheck
+      - name: Tests (Theorie-Engine)
+        run: npm test
+      - name: Desktop-Bundle bauen
+        run: npm run build
+      - name: Webversion bauen
+        run: npm run build:web
