@@ -1,4 +1,4 @@
-import { CHORD_TYPES, type ChordType, type Family, intervalLabel, TYPE_BY_ID } from './chordTypes'
+import { CHORD_TYPES, type ChordType, type Family, intervalLabel, intervalRole, TYPE_BY_ID } from './chordTypes'
 import { type Key, keyScale } from './key'
 import { interval, pc, type PC } from './pitch'
 
@@ -116,6 +116,11 @@ export function extensions(
     if (!t || t.id === chord.type.id || !keepsCharacter(chord.type.family, t.family)) continue
     const iv = interval(chord.root, add)
     const label = intervalLabel(t, iv)
+    // keine Avoid-Töne: Halbton über einem Akkordton reibt (außer b9 und b13 auf Dominanten)
+    const below = pc(add - 1)
+    const belowIv = interval(chord.root, below)
+    const core = have.has(below) && chord.type.tones.includes(belowIv) && intervalRole(chord.type, belowIv) !== 'tension'
+    if (core && !(t.family === 'dominant' && (label === 'b9' || label === 'b13'))) continue
     const inKey = scale ? scale.includes(interval(key!.tonic, add)) : null
     if (inKey !== true && t.family !== 'dominant' && !naturalTension(chord.type, iv)) continue
     const diatonic = inKey !== false
@@ -129,8 +134,7 @@ export function extensions(
       label,
       hint: diatonic ? hint : hint ? `${hint}, tonartfremd` : 'tonartfremd',
       diatonic,
-      // add11 auf Dur klingt eher nach Reibung als nach Farbe: weiter hinten
-      rank: (diatonic ? 0 : 10) + (PRIORITY[label] ?? 9) + (t.id === 'add11' ? 6 : 0) + t.cost * 0.01
+      rank: (diatonic ? 0 : 10) + (PRIORITY[label] ?? 9) + t.cost * 0.01
     })
   }
   return out

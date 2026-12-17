@@ -1,5 +1,14 @@
 import { type Key, pc, type SpellMode, spellPc } from '@/engine'
 import type { Preview } from '@/preview'
+import { midi, useStore } from '@/state/store'
+
+const KICKER: Record<Preview['kind'], string> = {
+  suggestion: 'so greifst du',
+  extension: 'mehr farbe',
+  lookup: 'nachgeschlagen',
+  stage: 'andere griffe',
+  history: 'aus dem verlauf'
+}
 
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11]
 const isWhite = (n: number) => WHITE_PCS.includes(pc(n))
@@ -60,24 +69,35 @@ interface Props {
 }
 
 export function GripCard({ preview, idle, spelling, keyObj, current }: Props) {
+  const setVariant = useStore((s) => s.setVariant)
+  const midiOutput = useStore((s) => s.settings.midiOutput)
   if (!preview) {
     return (
       <div className="grip sheet">
-        <p className="grip-empty">Hier siehst du, wie ein Vorschlag gegriffen wird. Spiel einen Akkord und fahr mit der Maus über einen Vorschlag.</p>
+        <p className="grip-empty">
+          Hier siehst du, wie ein Akkord gegriffen wird: Maus über einen Vorschlag, einen Akkord im Verlauf oder oben an der Tastatur einen Namen nachschlagen.
+        </p>
       </div>
     )
+  }
+  const pickVariant = (v: string) => {
+    setVariant(preview.id, v)
+    const notes = preview.variantNotes[v]
+    if (midiOutput && notes?.length) midi.send(notes, 850)
   }
   const nm = (n: number) => spellPc(pc(n), spelling, keyObj)
   const hands = new Set(preview.fingers.map((f) => f.hand))
   const rh = preview.fingers.filter((f) => f.hand === 'R').map((f) => f.finger).join(' ')
   const lh = preview.fingers.filter((f) => f.hand === 'L').map((f) => f.finger).join(' ')
+  const isAuto = preview.variant === 'auto'
   const move =
-    preview.kind === 'extension'
+    preview.kind === 'extension' && isAuto
       ? `${preview.added.map(nm).join(' ')} dazu, alles andere bleibt`
-      : current.length
+      : current.length && preview.kind !== 'history'
         ? [
             preview.kept.length ? `${preview.kept.map(nm).join(' und ')} ${preview.kept.length > 1 ? 'bleiben' : 'bleibt'}` : '',
-            ...preview.moves.map((m) => `${nm(m.from)} → ${nm(m.to)}`)
+            ...preview.moves.map((m) => `${nm(m.from)} → ${nm(m.to)}`),
+            !isAuto && preview.added.length ? `neu: ${preview.added.map(nm).join(' ')}` : ''
           ]
             .filter(Boolean)
             .join(' · ')
@@ -85,22 +105,35 @@ export function GripCard({ preview, idle, spelling, keyObj, current }: Props) {
   return (
     <div className={`grip sheet ${idle ? 'idle' : ''}`} aria-live="polite">
       <div className="grip-head">
-        <span className="grip-kicker">{idle ? 'tipp: als nächstes' : preview.kind === 'extension' ? 'mehr farbe' : 'so greifst du'}</span>
+        <span className="grip-kicker">{idle ? 'tipp: als nächstes' : KICKER[preview.kind]}</span>
         <b className="grip-name">{preview.firstName}</b>
-        <span className="grip-tag">{preview.tag}</span>
+        <span className="grip-tag">{preview.kind === 'lookup' || preview.kind === 'stage' || preview.kind === 'history' ? '' : preview.tag}</span>
+        {preview.hit && <span className="grip-hit">getroffen ✓</span>}
       </div>
       <MiniKeys p={preview} spelling={spelling} keyObj={keyObj} />
+      {!idle && preview.variants.length > 1 && (
+        <div className="variants" role="group" aria-label="Griff-Varianten">
+          {preview.variants.map((v) => (
+            <button
+              type="button"
+              key={v.id}
+              className={v.id === preview.variant ? 'on' : ''}
+              aria-pressed={v.id === preview.variant}
+              onClick={() => pickVariant(v.id)}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grip-lines">
         <span>
-          <b>töne</b> {preview.notes.map(nm).join(' ')}
-        </span>
-        <span>
-          <b>finger</b> {hands.has('L') ? `links ${lh} · rechts ${rh}` : `rechte hand ${rh}`}
+          <b>töne</b> {preview.notes.map(nm).join(' ')} · {hands.has('L') ? `links ${lh} · rechts ${rh}` : `rechte hand ${rh}`}
         </span>
         {move && (
           <span>
             <b>wechsel</b> {move}
-            {preview.kind === 'suggestion' && current.length > 0 ? ` (${preview.distance} halbtöne)` : ''}
+            {preview.kind === 'suggestion' && isAuto && current.length > 0 ? ` (${preview.distance} halbtöne)` : ''}
           </span>
         )}
         {preview.then && (
@@ -108,8 +141,16 @@ export function GripCard({ preview, idle, spelling, keyObj, current }: Props) {
             <b>dann</b> {preview.then}
           </span>
         )}
-        {preview.hint && <span className="grip-hint">{preview.hint}</span>}
+        {preview.hint && preview.why.length === 0 && <span className="grip-hint">{preview.hint}</span>}
       </div>
+      {preview.why.length > 0 && (
+        <div className="grip-why">
+          <b>warum</b>
+          {preview.why.map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

@@ -1942,6 +1942,405 @@ input[type='range'].range::-webkit-slider-thumb {
   white-space: nowrap;
 }
 
+
+/* ------------------------------------------------------------------ */
+/* 1.2: Nachschlagen, Varianten, Warum, Reibung, Verlauf bearbeiten   */
+
+.keys-head {
+  align-items: center;
+}
+
+.keys-head .lead {
+  flex: 1 1 auto;
+}
+
+.lookup {
+  position: relative;
+  flex: 0 1 280px;
+  min-width: 170px;
+  display: flex;
+  align-items: center;
+}
+
+.lookup input {
+  width: 100%;
+  height: 32px;
+  padding: 0 30px 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 14px var(--font);
+  box-shadow: 3px 3px 0 0 var(--ink2);
+  outline: none;
+}
+
+.lookup input::placeholder {
+  color: var(--ink);
+  opacity: 0.55;
+  font-weight: 600;
+}
+
+.lookup input:focus-visible {
+  outline: 3px solid var(--ink2);
+  outline-offset: 2px;
+}
+
+.lookup.bad input {
+  border-style: dashed;
+}
+
+.lookup-err {
+  position: absolute;
+  right: 34px;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  pointer-events: none;
+}
+
+.lookup-x {
+  position: absolute;
+  right: 5px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 2px solid var(--ink);
+  background: var(--ink2);
+  color: var(--ink);
+  font: 800 13px var(--font);
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.range-label {
+  flex: 0 0 auto;
+}
+
+/* 88 Tasten: Beschriftung nur auf C und gespielten Tasten */
+.keyboard.compact .key.white {
+  padding-bottom: 4px;
+  gap: 2px;
+}
+
+.keyboard.compact .key-name {
+  font-size: 9px;
+  padding: 0 2px;
+  line-height: 12px;
+}
+
+.keyboard.compact .iv-badge {
+  font-size: 10px;
+  padding: 0 3px;
+  line-height: 14px;
+  border-width: 1.5px;
+}
+
+.keyboard.compact .ghost b {
+  font-size: 11px;
+}
+
+.keyboard.compact .ghost small,
+.keyboard.compact .keep {
+  display: none;
+}
+
+.keyboard.compact .ext-mark {
+  font-size: 9px;
+  padding: 0 3px;
+  height: 16px;
+}
+
+/* Reibung */
+.key.clash::before {
+  content: '';
+  position: absolute;
+  inset: 4px 3px auto 3px;
+  height: 8px;
+  background: repeating-linear-gradient(135deg, var(--ink) 0 2px, transparent 2px 5px);
+  pointer-events: none;
+}
+
+.key.black.clash::before {
+  background: repeating-linear-gradient(135deg, var(--paper) 0 2px, transparent 2px 5px);
+}
+
+.clash-badge {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  border: 2px solid var(--paper);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  z-index: 3;
+  animation: pop-in 0.14s var(--ease-out);
+}
+
+.key.black .clash-badge {
+  top: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.legend i.clashy {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.clash-line {
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 2px dashed var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.clash-line b {
+  font-weight: 800;
+  font-style: italic;
+  margin-right: 2px;
+}
+
+.release-btn.on {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+/* Griff-Karte: Varianten und Begründung */
+.grip-hit {
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--ink2);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+
+.variants {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+}
+
+.variants button {
+  flex: 0 0 auto;
+  height: 24px;
+  padding: 0 9px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 700 11.5px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.variants button:hover {
+  background: var(--ink2);
+}
+
+.variants button.on {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.grip-why {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 2px dashed var(--ink2);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.grip-why b {
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+}
+
+/* Verlauf: anheften, ziehen, Modulation */
+.proof {
+  cursor: grab;
+  transition:
+    transform 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out),
+    opacity 0.15s;
+}
+
+.proof:focus-visible {
+  outline: 3px solid var(--ink2);
+  outline-offset: 3px;
+}
+
+.proof.pinned {
+  background: var(--ink);
+  color: var(--on-ink);
+  transform: translate(5px, 5px);
+  box-shadow: none;
+}
+
+.proof.dragging {
+  opacity: 0.4;
+}
+
+.proof.drop-before::before,
+.proof.drop-after::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 0;
+  border-left: 4px solid var(--ink);
+}
+
+.proof.drop-before::before {
+  left: -11px;
+}
+
+.proof.drop-after::after {
+  right: -11px;
+}
+
+.mod-mark {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-left: 4px solid var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mod-mark b {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.mod-mark small {
+  font-size: 11px;
+  font-style: italic;
+}
+
+.sess-name {
+  font-size: 14px;
+  font-weight: 800;
+  font-style: italic;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sess-save {
+  display: flex;
+  gap: 8px;
+}
+
+.text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--paper2);
+  color: var(--ink);
+  font: 700 14px var(--font);
+}
+
+.sess-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: auto;
+  min-width: 300px;
+}
+
+.sess {
+  display: flex;
+  align-items: stretch;
+  border: 2px solid var(--ink);
+  background: var(--paper2);
+}
+
+.sess.on {
+  box-shadow: 4px 4px 0 0 var(--ink2);
+}
+
+.sess-load {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.sess-load b {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.sess-load small {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sess-load:hover {
+  background: var(--ink2);
+}
+
+.sess-x {
+  width: 34px;
+  border: 0;
+  border-left: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font: 800 15px var(--font);
+  cursor: pointer;
+}
+
+.sess-x:hover {
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
 /* wenig Höhe: Griff-Karte nur beim Zeigen auf einen Vorschlag */
 @media (max-height: 820px) {
   .grip.idle {

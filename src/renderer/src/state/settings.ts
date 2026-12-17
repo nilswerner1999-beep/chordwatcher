@@ -30,6 +30,12 @@ export interface Settings {
   showExtensions: boolean
   voicingCoach: boolean
   suggestStyle: SuggestStyle
+  /** Tastatur-Ausschnitt springt in die Lage, in der gespielt wird */
+  followPlay: boolean
+  /** alle 88 Tasten zeigen (A0 bis C8) */
+  fullRange: boolean
+  /** Reibungen (Avoid-Töne, zu enge tiefe Lage) markieren */
+  showClashes: boolean
 }
 
 export const SETTINGS_VERSION = 2
@@ -55,7 +61,10 @@ export const DEFAULT_SETTINGS: Settings = {
   showScale: false,
   showExtensions: true,
   voicingCoach: true,
-  suggestStyle: 'auto'
+  suggestStyle: 'auto',
+  followPlay: true,
+  fullRange: false,
+  showClashes: true
 }
 
 const LS_KEY = 'chordwatcher.settings.v1'

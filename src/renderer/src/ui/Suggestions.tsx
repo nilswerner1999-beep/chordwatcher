@@ -1,8 +1,7 @@
-import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { canonicalTones, chordName, type Extension, keyName, parallelKey, spellPc, type Suggestion, suggestionChords, TYPE_BY_ID, voiceLead } from '@/engine'
-import { extensionPreview, previewFor, suggestionPreview } from '@/preview'
-import { effectiveKey, midi, useStore } from '@/state/store'
+import { extensionNotes, useFocusPreview } from '@/preview'
+import { effectiveKey, isOwnFocus, midi, useStore } from '@/state/store'
 import { GripCard } from './GripCard'
 
 export function Suggestions() {
@@ -52,20 +51,11 @@ export function Suggestions() {
   }
   const clickExtension = (e: Extension) => {
     togglePin(e.id)
-    const p = extensionPreview(e, stage.notes, spelling, key)
-    sendOut([p.notes], p.name)
+    sendOut([extensionNotes(e, stage.notes)], chordName(e.root, e.typeId, spelling, key))
   }
 
   // Griff-Karte: Maus oder Angeheftetes, sonst Tipp für den nächsten Akkord
-  const focusId = hoverId ?? pinId
-  const preview = useMemo(
-    () => previewFor(focusId, groups, extensions, stage.notes, spelling, key),
-    [focusId, groups, extensions, stage.notes, spelling, key]
-  )
-  const tip = useMemo(
-    () => (!preview && next[0] && stage.view.chord ? suggestionPreview(next[0], stage.notes, spelling, key) : null),
-    [preview, next, stage.notes, stage.view.chord, spelling, key]
-  )
+  const { preview, tip } = useFocusPreview()
 
   const props = (id: string) => ({
     onPointerEnter: () => setHover(id),
@@ -80,11 +70,11 @@ export function Suggestions() {
   const anim = stage.view.symbol
 
   return (
-    <section className="suggest" aria-label="Vorschläge" onPointerLeave={() => setHover(null)}>
+    <section className="suggest" aria-label="Vorschläge" onPointerLeave={() => !isOwnFocus(hoverId) && setHover(null)}>
       <div className="suggest-top">
         <h2 className="h-sec xl">was passt jetzt</h2>
-        {pinId && (
-          <button type="button" className="unpin" onClick={() => togglePin(pinId)}>
+        {pinId && preview && (
+          <button type="button" className="unpin" onClick={() => togglePin(pinId)} title="Angehefteten Griff lösen (Esc)">
             lösen
           </button>
         )}
@@ -120,10 +110,9 @@ export function Suggestions() {
             <div className="chips">
               {extensions.map((e) => {
                 const p = props(e.id)
-                const pv = extensionPreview(e, stage.notes, spelling, key)
                 return (
                   <button type="button" key={e.id} {...p} className={`chip ${p.className}`} style={{ ['--i' as string]: i++ }} onClick={() => clickExtension(e)}>
-                    <b>{pv.name}</b>
+                    <b>{chordName(e.root, e.typeId, spelling, key)}</b>
                     <span>
                       +{spellPc(e.add, spelling, key)} · {e.label}
                     </span>

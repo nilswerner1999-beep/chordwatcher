@@ -122,6 +122,9 @@ export const CHORD_TYPES: ChordType[] = [
   t('add9', 'add9', [0, 4, 7, 2], [0, 4, 2], 'major', 1.2, 'Dur mit None'),
   t('madd9', 'm(add9)', [0, 3, 7, 2], [0, 3, 2], 'minor', 1.25, 'Moll mit None'),
   t('add11', 'add11', [0, 4, 7, 5], [0, 4, 7, 5], 'major', 1.7, 'Dur mit Undezime'),
+  // Undezime über großer Terz: selten gewollt, aber so heißt der Griff (für die Reibungs-Warnung)
+  t('maj7add11', 'maj7(add11)', [0, 4, 7, 11, 5, 2], [0, 4, 11, 5], 'major', 2.3, 'großer Septakkord mit Undezime'),
+  t('7add11', '7(add11)', [0, 4, 7, 10, 5], [0, 4, 10, 5], 'dominant', 2.3, 'Dominantseptakkord mit Undezime'),
 
   // Nonen
   t('9', '9', [0, 4, 7, 10, 2], [0, 4, 10, 2], 'dominant', 1.5, 'Dominant-None'),

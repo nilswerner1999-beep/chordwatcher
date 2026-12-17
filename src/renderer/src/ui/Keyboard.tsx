@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { chordName, chordScale, MAJOR_SCALE, MINOR_SCALE, pc, placeAdded, type Role, spellPc } from '@/engine'
-import { previewFor } from '@/preview'
+import { chordName, chordScale, type Clash, findClashes, MAJOR_SCALE, midiName, MINOR_SCALE, pc, placeAdded, type Role, spellPc } from '@/engine'
+import { useFocusPreview } from '@/preview'
 import { effectiveKey, tracker, useStore } from '@/state/store'
 
 /** ab dieser Sicherheit der Tonart-Erkennung werden ihre Töne getönt */
 const KEY_TINT_MIN = 0.4
+const PIANO_LOW = 21
+const PIANO_HIGH = 108
 
 const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11]
 const isWhite = (n: number) => WHITE_PCS.includes(pc(n))
@@ -31,6 +33,52 @@ function layout(start: number, end: number): { keys: KeyInfo[]; whites: number }
   return { keys, whites: w }
 }
 
+/** Suchfeld: Akkordnamen nachschlagen */
+function Lookup() {
+  const lookup = useStore((s) => s.lookup)
+  const setLookup = useStore((s) => s.setLookup)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    // „/“ springt ins Suchfeld (die PC-Tastatur spielt keine Töne mehr)
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key === '/' && !(t instanceof HTMLInputElement) && !(t instanceof HTMLSelectElement) && !(t instanceof HTMLTextAreaElement)) {
+        e.preventDefault()
+        input.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const bad = !!lookup && !lookup.chord && lookup.text.trim().length > 0
+  return (
+    <span className={`lookup ${bad ? 'bad' : ''}`}>
+      <input
+        ref={input}
+        type="text"
+        value={lookup?.text ?? ''}
+        placeholder="akkord nachschlagen, z. B. F#m7b5"
+        aria-label="Akkord nachschlagen"
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => setLookup(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            setLookup(null)
+            input.current?.blur()
+          }
+        }}
+      />
+      {bad && <span className="lookup-err">kenne ich nicht</span>}
+      {lookup && (
+        <button type="button" className="lookup-x" aria-label="Nachschlagen beenden" onClick={() => setLookup(null)}>
+          ×
+        </button>
+      )}
+    </span>
+  )
+}
+
 export function Keyboard() {
   const s = useStore(
     useShallow((st) => ({
@@ -38,9 +86,7 @@ export function Keyboard() {
       held: st.held,
       sustained: st.sustained,
       stage: st.stage,
-      groups: st.groups,
       extensions: st.extensions,
-      hoverId: st.hoverId,
       pinId: st.pinId
     }))
   )
@@ -51,8 +97,31 @@ export function Keyboard() {
   const togglePin = useStore((st) => st.togglePin)
   const { settings, stage } = s
   const spelling = settings.spelling
-  const start = settings.rangeStart
-  const end = start + settings.octaves * 12 - 1
+  const { preview } = useFocusPreview()
+
+  const pressed = useMemo(() => new Set([...s.held, ...s.sustained]), [s.held, s.sustained])
+  const melody = useMemo(() => new Set(stage.melody), [stage.melody])
+
+  // Ausschnitt: fest, alle 88 Tasten oder folgt dem Spiel
+  const span = settings.fullRange ? PIANO_HIGH - PIANO_LOW + 1 : settings.octaves * 12
+  const home = settings.fullRange ? PIANO_LOW : settings.rangeStart
+  const [viewStart, setViewStart] = useState(home)
+  useEffect(() => setViewStart(home), [home, span, settings.followPlay])
+  const mustSee = useMemo(() => [...pressed, ...(preview?.notes ?? [])], [pressed, preview])
+  useEffect(() => {
+    if (settings.fullRange || !settings.followPlay || mustSee.length === 0) return
+    const lo = Math.min(...mustSee)
+    const hi = Math.max(...mustSee)
+    setViewStart((cur) => {
+      let st = cur
+      while (lo < st) st -= 12
+      while (hi > st + span - 1 && lo >= st + 12) st += 12
+      return Math.max(PIANO_LOW, Math.min(PIANO_HIGH - span + 1, st))
+    })
+  }, [mustSee, span, settings.fullRange, settings.followPlay])
+  const start = settings.fullRange ? PIANO_LOW : viewStart
+  const end = start + span - 1
+  const compact = span > 60
   const { keys, whites } = useMemo(() => layout(start, end), [start, end])
 
   // Rollen der gegriffenen Akkordtöne
@@ -66,16 +135,12 @@ export function Keyboard() {
     return map
   }, [stage])
 
-  // Vorschau: Vorschlag oder Erweiterung unter der Maus oder angeheftet
-  const preview = useMemo(
-    () => previewFor(s.hoverId ?? s.pinId, s.groups, s.extensions, stage.notes, spelling, key),
-    [s.hoverId, s.pinId, s.groups, s.extensions, stage.notes, spelling, key]
-  )
   const added = useMemo(() => new Set(preview?.added ?? []), [preview])
-  const kept = useMemo(() => new Set(preview?.kind === 'suggestion' ? preview.kept : []), [preview])
+  const showKept = !!preview && (preview.kind === 'suggestion' || preview.variant !== 'auto')
+  const kept = useMemo(() => new Set(showKept && preview ? preview.kept : []), [preview, showKept])
   const fromOf = useMemo(() => new Map((preview?.moves ?? []).map((m) => [m.to, m.from])), [preview])
   const leaving = useMemo(() => {
-    if (!preview || preview.kind !== 'suggestion') return new Set<number>()
+    if (!preview || (preview.kind === 'extension' && preview.variant === 'auto')) return new Set<number>()
     return new Set(stage.notes.filter((n) => !preview.notes.includes(n)))
   }, [preview, stage.notes])
 
@@ -91,6 +156,17 @@ export function Keyboard() {
     return new Set(chordScale(stage.view.chord.root, stage.view.chord.type, key, stage.view.numeral ?? undefined).pcs)
   }, [settings.showScale, stage.view, key])
 
+  // Reibungen im gespielten Griff
+  const clashes = useMemo(() => {
+    const m = new Map<number, Clash>()
+    const c = stage.view.chord
+    if (!settings.showClashes || !c || !stage.active) return m
+    for (const x of findClashes(stage.notes, c.root, c.type, (n) => midiName(n, spelling === 'flat' ? 'flat' : 'sharp'))) {
+      if (!m.has(x.note)) m.set(x.note, x)
+    }
+    return m
+  }, [settings.showClashes, stage, spelling])
+
   // Erweiterungs-Marken (+9, +11 …) an der Stelle, wo der Ton gut liegt
   const extMarks = useMemo(() => {
     const m = new Map<number, { id: string; label: string; name: string }[]>()
@@ -104,31 +180,38 @@ export function Keyboard() {
     return m
   }, [settings.showExtensions, preview, stage.notes, s.extensions, spelling, key])
 
-  const pressed = useMemo(() => new Set([...s.held, ...s.sustained]), [s.held, s.sustained])
-  const melody = useMemo(() => new Set(stage.melody), [stage.melody])
-
   const nm = (n: number) => spellPc(pc(n), spelling, key)
 
   // Kopfzeile in Worten
   const lead = useMemo(() => {
-    if (preview?.kind === 'extension') {
-      return `${preview.name}: ${preview.added.map(nm).join(' ')} dazu (${preview.tag.slice(1)})${preview.hint ? ', ' + preview.hint : ''}`
-    }
     if (preview) {
-      if (!stage.notes.length) return `${preview.firstName}: ${preview.notes.map(nm).join(' ')}`
+      const list = preview.notes.map(nm).join(' ')
+      const variant = preview.variant !== 'auto' ? ` (${preview.variants.find((v) => v.id === preview.variant)?.label ?? ''})` : ''
+      if (preview.kind === 'lookup') return `${preview.firstName}${variant}: ${list}${preview.hit ? ' · getroffen ✓' : ''}`
+      if (preview.kind === 'stage') return `${preview.firstName} anders greifen${variant}: ${list}`
+      if (preview.kind === 'history') return `${preview.firstName} aus dem Verlauf${variant}: ${list}`
+      if (preview.kind === 'extension' && preview.variant === 'auto') {
+        return `${preview.name}: ${preview.added.map(nm).join(' ')} dazu (${preview.tag.slice(1)})${preview.hint ? ', ' + preview.hint : ''}`
+      }
+      if (!stage.notes.length || preview.variant !== 'auto') return `${preview.firstName}${variant}: ${list}`
       const stays = preview.kept.map(nm)
       const parts: string[] = []
       if (stays.length) parts.push(`${stays.join(' und ')} ${stays.length > 1 ? 'bleiben' : 'bleibt'} liegen`)
       for (const m of preview.moves) parts.push(`${nm(m.from)} geht zu ${nm(m.to)}`)
-      for (const n of preview.added.filter((x) => ![...fromOf.keys()].includes(x))) parts.push(`${nm(n)} kommt dazu`)
+      for (const n of preview.added.filter((x) => !fromOf.has(x))) parts.push(`${nm(n)} kommt dazu`)
       const coach = settings.voicingCoach ? ` (${preview.distance} ${preview.distance === 1 ? 'halbton' : 'halbtöne'})` : ''
       return `So greifst du ${preview.firstName}: ${parts.join(', ')}${coach}`
+    }
+    if (clashes.size) {
+      const c = [...clashes.values()][0]
+      return `Reibung: ${c.text}, ${c.fix}`
     }
     if (extMarks.size && s.extensions.length) {
       return 'Mehr Farbe: ' + s.extensions.map((e) => `+${e.label} → ${chordName(e.root, e.typeId, spelling, key)}`).join(' · ')
     }
     return stage.view.kind === 'chord' ? 'Maus über einen Vorschlag zeigt, wie er gegriffen wird' : ''
-  }, [preview, stage.notes, stage.view.kind, settings.voicingCoach, spelling, key, extMarks, s.extensions, fromOf])
+    // nm hängt nur an spelling und key
+  }, [preview, stage.notes, stage.view.kind, settings.voicingCoach, spelling, key, extMarks, s.extensions, fromOf, clashes])
 
   // Maus: spielen, ziehen, ⇧ hält fest
   const mouseNote = useRef<number | null>(null)
@@ -176,11 +259,15 @@ export function Keyboard() {
     if (keyPcs?.has(pc(k.note))) cls.push('in-key')
     if (key && pc(k.note) === key.tonic && keyPcs) cls.push('tonic')
     if (leaving.has(k.note)) cls.push('leaving')
+    const clash = clashes.get(k.note)
+    if (clash) cls.push('clash')
     const isGhost = added.has(k.note) && !pressed.has(k.note)
     const from = fromOf.get(k.note)
     const marks = extMarks.get(k.note)
     const bw = (100 / whites) * 0.58
     const style = k.white ? undefined : { left: `calc(${pct(k.pos)} - ${bw / 2}%)`, width: `${bw}%` }
+    const extGhost = preview?.kind === 'extension' && preview.variant === 'auto'
+    const showName = k.white && (!compact || pc(k.note) === 0 || !!r || pressed.has(k.note))
     return (
       <div
         key={k.note}
@@ -189,13 +276,13 @@ export function Keyboard() {
         data-note={k.note}
         onPointerDown={(e) => down(k.note, e)}
         onPointerEnter={(e) => enter(k.note, e)}
-        title={nm(k.note) + (Math.floor(k.note / 12) - 1)}
+        title={clash ? `${clash.text}, ${clash.fix}` : nm(k.note) + (Math.floor(k.note / 12) - 1)}
       >
         {scalePcs?.has(pc(k.note)) && <i className="scale-dot" />}
         {isGhost && (
-          <div className={`ghost ${preview?.kind === 'extension' ? 'ext' : ''}`}>
-            <b>{preview?.kind === 'extension' ? preview.tag : nm(k.note)}</b>
-            {preview?.kind === 'extension' && <small>{nm(k.note)}</small>}
+          <div className={`ghost ${extGhost ? 'ext' : ''}`}>
+            <b>{extGhost ? preview?.tag : nm(k.note)}</b>
+            {extGhost && <small>{nm(k.note)}</small>}
             {preview?.kind === 'suggestion' && settings.voicingCoach && from !== undefined && <small>aus {nm(from)}</small>}
           </div>
         )}
@@ -216,9 +303,10 @@ export function Keyboard() {
             ))}
           </span>
         )}
+        {clash && <span className="clash-badge">!</span>}
         {kept.has(k.note) && <span className="keep">bleibt</span>}
         {r && <span className="iv-badge">{r.label}</span>}
-        {k.white && <span className="key-name">{nm(k.note) + (Math.floor(k.note / 12) - 1)}</span>}
+        {showName && <span className="key-name">{nm(k.note) + (Math.floor(k.note / 12) - 1)}</span>}
         {!k.white && r && <span className="key-name">{nm(k.note)}</span>}
       </div>
     )
@@ -228,13 +316,15 @@ export function Keyboard() {
     <section className="keys-wrap" aria-label="Tastatur">
       <div className="keys-head">
         <span className="lead">{lead}</span>
-        <span className="quiet">
+        <Lookup />
+        <span className="quiet range-label" title={settings.followPlay && !settings.fullRange ? 'Ausschnitt folgt deinem Spiel' : undefined}>
           {spellPc(pc(start), spelling, key)}
           {Math.floor(start / 12) - 1} bis {spellPc(pc(end), spelling, key)}
           {Math.floor(end / 12) - 1}
+          {settings.followPlay && !settings.fullRange ? ' · folgt' : ''}
         </span>
       </div>
-      <div className="keyboard" onContextMenu={(e) => e.preventDefault()}>
+      <div className={`keyboard ${compact ? 'compact' : ''}`} onContextMenu={(e) => e.preventDefault()}>
         <div className="whites">{keys.filter((k) => k.white).map(renderKey)}</div>
         {keys.filter((k) => !k.white).map(renderKey)}
         {splitPos && (
@@ -278,6 +368,12 @@ export function Keyboard() {
           <span>
             <i className="inkey" />
             in {spellPc(key.tonic, spelling, key)} {key.mode === 'major' ? 'Major' : 'Minor'}
+          </span>
+        )}
+        {clashes.size > 0 && (
+          <span>
+            <i className="clashy">!</i>
+            reibt
           </span>
         )}
         <span>

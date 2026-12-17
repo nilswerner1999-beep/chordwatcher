@@ -22,7 +22,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
 
   const sw = (
     label: string,
-    k: 'usePedal' | 'showScale' | 'showKeyScale' | 'showExtensions' | 'voicingCoach' | 'pianoRange',
+    k: 'usePedal' | 'showScale' | 'showKeyScale' | 'showExtensions' | 'voicingCoach' | 'pianoRange' | 'followPlay' | 'fullRange' | 'showClashes',
     hint?: string
   ) => (
     <div className="set">
@@ -63,14 +63,23 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
             tastatur
             <div className="seg">
               {([2, 3, 4] as const).map((o) => (
-                <button type="button" key={o} className={`word ${settings.octaves === o ? 'on' : ''}`} onClick={() => setSettings({ octaves: o })}>
+                <button
+                  type="button"
+                  key={o}
+                  className={`word ${!settings.fullRange && settings.octaves === o ? 'on' : ''}`}
+                  onClick={() => setSettings({ octaves: o, fullRange: false })}
+                >
                   {o} oktaven
                 </button>
               ))}
+              <button type="button" className={`word ${settings.fullRange ? 'on' : ''}`} onClick={() => setSettings({ fullRange: true })}>
+                88 tasten
+              </button>
             </div>
           </div>
+          {sw('tastatur folgt dem spiel', 'followPlay', 'Spielst du außerhalb des Ausschnitts, springt die Tastatur oktavweise mit.')}
           <div className="set">
-            tastatur beginnt bei {midiName(settings.rangeStart)}
+            {settings.followPlay ? 'start-lage' : 'tastatur beginnt bei'} {midiName(settings.rangeStart)}
             <input
               className="range"
               type="range"
@@ -85,6 +94,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
           {sw('erweiterungen markieren', 'showExtensions', 'Zeigt auf der Tastatur, welcher Ton z. B. Em7 zu Em9 oder Em11 macht.')}
           {sw('skala zum akkord zeigen', 'showScale', 'Punkte auf allen Tasten der passenden Skala, z. B. D Dorian zu Dm7.')}
           {sw('voicing-coach', 'voicingCoach', 'Zeigt, woher jeder Ton kommt, und die Bewegung in Halbtönen.')}
+          {sw('reibungen markieren', 'showClashes', 'Markiert Töne, die sich beißen (z. B. F über Cmaj7) und zu enge Lagen im Bass, mit Vorschlag.')}
 
           <h4>erkennung</h4>
           <div className="set">

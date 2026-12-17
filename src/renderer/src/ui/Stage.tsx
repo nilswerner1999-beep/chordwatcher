@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { chordScale, intervalLabel, keyName, midiName, type NamedTone, pc, spellPc } from '@/engine'
+import { chordScale, findClashes, intervalLabel, keyName, midiName, type NamedTone, pc, spellPc } from '@/engine'
 import { effectiveKey, releaseAll, useStore } from '@/state/store'
 import { ExtrudedChord } from './ExtrudedChord'
 
@@ -45,6 +45,8 @@ export function Stage() {
     useShallow((s) => ({ stage: s.stage, settings: s.settings, pedal: s.pedal, sustained: s.sustained, held: s.held }))
   )
   const key = useStore((s) => effectiveKey(s))
+  const pinId = useStore((s) => s.pinId)
+  const togglePin = useStore((s) => s.togglePin)
   const { view, active, notes, melody } = stage
   const spelling = settings.spelling
 
@@ -66,6 +68,11 @@ export function Stage() {
     return { name: midiName(top, spelling === 'flat' ? 'flat' : 'sharp'), label, inChord }
   }, [melody, view, spelling])
 
+  const clashes = useMemo(() => {
+    if (!settings.showClashes || !view.chord || !active) return []
+    return findClashes(notes, view.chord.root, view.chord.type, (n) => midiName(n, spelling === 'flat' ? 'flat' : 'sharp')).slice(0, 2)
+  }, [settings.showClashes, view, active, notes, spelling])
+
   const empty = view.kind === 'none'
   const heading = empty ? 'spiel einen akkord' : active ? 'gerade gegriffen' : 'zuletzt gegriffen'
 
@@ -77,6 +84,17 @@ export function Stage() {
         <div className="stage-notes">
           {pedal && <span className="badge">pedal{sustained.length ? ` · ${sustained.length}` : ''}</span>}
           <span>{noteText}</span>
+          {view.kind === 'chord' && notes.length > 0 && (
+            <button
+              type="button"
+              className={`release-btn ${pinId === 'stage' ? 'on' : ''}`}
+              onClick={() => togglePin('stage')}
+              aria-pressed={pinId === 'stage'}
+              title="Zeigt andere Griffe für diesen Akkord: Umkehrungen, Drop 2, Shell, Rootless"
+            >
+              andere griffe
+            </button>
+          )}
           {(held.length > 0 || sustained.length > 0) && (
             <button type="button" className="release-btn" onClick={releaseAll} title="Alle gehaltenen Töne lösen, z. B. wenn ein Ton hängt">
               töne lösen
@@ -128,6 +146,11 @@ export function Stage() {
                 {melodyInfo.inChord ? ' (akkordton)' : ''}
               </span>
             )}
+            {clashes.map((c) => (
+              <span className="clash-line" key={c.note + ':' + c.against}>
+                <b>{c.kind === 'mud' ? 'matschig:' : 'reibung:'}</b> {c.text}. {c.fix[0].toUpperCase() + c.fix.slice(1)}.
+              </span>
+            ))}
             {scale && <span className="side-line small">skala: {scale}</span>}
             {key && <span className="side-line small">in {keyName(key, spelling)}</span>}
           </div>
